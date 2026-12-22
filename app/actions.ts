@@ -4,26 +4,26 @@ import { db } from "@/lib/db";
 import { auth } from "@/auth";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { fetchGoogleDayData } from "@/lib/google-health";
+import {
+	addDays,
+	getToday,
+	resolveTimeZone,
+	toDateString,
+} from "@/lib/date-utils";
 import { revalidatePath } from "next/cache";
 
 async function syncHealthEachDay(
-	targetDate: Date,
+	calendarDate: Date,
 	userId: string,
 	sessionToken: string,
 ) {
-	const date = targetDate;
-	const year = date.getFullYear();
-	const month = String(date.getMonth() + 1).padStart(2, "0");
-	const day = String(date.getDate()).padStart(2, "0");
-	const dateStr: string = `${year}-${month}-${day}`;
+	const dateStr = toDateString(calendarDate);
 	try {
 		const healthData = await fetchGoogleDayData(
 			sessionToken,
 			dateStr,
 			dateStr,
 		);
-
-		const calendarDate = new Date(`${dateStr}T00:00:00.000Z`);
 
 		const saved = await db.dailyActivity.upsert({
 			where: {
@@ -49,19 +49,6 @@ async function syncHealthEachDay(
 			},
 		});
 
-		const todayLocal = new Date();
-		const todayLocalStr = `${todayLocal.getFullYear()}-${String(todayLocal.getMonth() + 1).padStart(2, "0")}-${String(todayLocal.getDate()).padStart(2, "0")}`;
-		const maxValidDate = new Date(`${todayLocalStr}T23:59:59.999Z`);
-
-		await db.dailyActivity.deleteMany({
-			where: {
-				userId: userId,
-				date: {
-					gt: maxValidDate,
-				},
-			},
-		});
-
 		revalidatePath("/dashboard");
 
 		return {
@@ -80,7 +67,7 @@ async function syncHealthEachDay(
 	}
 }
 
-export async function syncHealthDataAction(targetDate: Date = new Date()) {
+export async function syncHealthDataAction(timeZone: string) {
 	const user = await getAuthenticatedUser();
 	const session = await auth();
 
@@ -92,9 +79,14 @@ export async function syncHealthDataAction(targetDate: Date = new Date()) {
 		};
 	}
 
+	const today = getToday(resolveTimeZone(timeZone));
+
+	// Days that haven't started yet for this user (e.g. created by a UTC-based sync)
+	await db.dailyActivity.deleteMany({
+		where: { userId: user.id, date: { gt: today } },
+	});
+
 	for (let i = 29; i >= 0; i--) {
-		const syncDate = new Date(targetDate);
-		syncDate.setDate(targetDate.getDate() - i);
-		await syncHealthEachDay(syncDate, user.id, session.accessToken);
+		await syncHealthEachDay(addDays(today, -i), user.id, session.accessToken);
 	}
 }

@@ -3,7 +3,12 @@
 import { useState, useMemo } from "react";
 import { PeriodToggle, type Period } from "@/app/components/PeriodToggle";
 import { StatCard } from "@/app/components/StatCard";
-import { getStartOfWeek, getStartOfMonth, formatDate } from "@/lib/date-utils";
+import {
+	addDays,
+	getStartOfWeek,
+	getStartOfMonth,
+	formatDate,
+} from "@/lib/date-utils";
 import {
 	Footprints,
 	Route,
@@ -23,12 +28,15 @@ export interface ActivityItem {
 
 interface DashboardOverviewProps {
 	activities: ActivityItem[];
+	/** The user's current calendar day, as an ISO string. */
+	today: string;
 	initialPeriod?: Period;
 	lastSynced?: string | null;
 }
 
 export function DashboardOverview({
 	activities,
+	today,
 	initialPeriod = "week",
 	lastSynced,
 }: DashboardOverviewProps) {
@@ -50,16 +58,16 @@ export function DashboardOverview({
 		bestDay,
 		tableActivities,
 	} = useMemo(() => {
-		const startDate = period === "month" ? getStartOfMonth() : getStartOfWeek();
+		const todayDate = new Date(today);
+		const startDate =
+			period === "month"
+				? getStartOfMonth(todayDate)
+				: getStartOfWeek(todayDate);
 
 		const rangeLabel =
 			period === "month"
 				? `${formatDate(startDate)} – Today`
-				: (() => {
-						const endOfWeek = new Date(startDate);
-						endOfWeek.setUTCDate(startDate.getUTCDate() + 6);
-						return `${formatDate(startDate)} – ${formatDate(endOfWeek)}`;
-					})();
+				: `${formatDate(startDate)} – ${formatDate(addDays(startDate, 6))}`;
 
 		const filtered = activities.filter((a) => new Date(a.date) >= startDate);
 
@@ -95,7 +103,7 @@ export function DashboardOverview({
 			bestDay: best,
 			tableActivities: [...filtered].reverse(),
 		};
-	}, [activities, period]);
+	}, [activities, today, period]);
 
 	const stepGoal = 10000;
 

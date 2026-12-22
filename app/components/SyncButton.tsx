@@ -11,7 +11,9 @@ export function SyncButton() {
 		setMessage(null);
 		startTransition(async () => {
 			try {
-				const result = await syncHealthDataAction();
+				const result = await syncHealthDataAction(
+					Intl.DateTimeFormat().resolvedOptions().timeZone,
+				);
 				if (result?.success) {
 					setMessage(`Synced successfully!`);
 				} else if (result?.error) {

@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth-utils";
 import { db } from "@/lib/db";
 import { signOut } from "@/auth";
@@ -5,8 +6,17 @@ import { SyncButton } from "@/app/components/SyncButton";
 import { StatCard } from "@/app/components/StatCard";
 import { ProgressRing } from "@/app/components/ProgressRing";
 import { DashboardOverview } from "@/app/components/DashboardOverview";
+import { TimeZoneCookie } from "@/app/components/TimeZoneCookie";
 import { type Period } from "@/app/components/PeriodToggle";
-import { getStartOfWeek, getStartOfMonth, formatDate } from "@/lib/date-utils";
+import {
+	TIME_ZONE_COOKIE,
+	formatDate,
+	formatTime,
+	getStartOfMonth,
+	getStartOfWeek,
+	getToday,
+	resolveTimeZone,
+} from "@/lib/date-utils";
 import { Footprints, Route, Flame, LogOut } from "lucide-react";
 
 interface DashboardPageProps {
@@ -22,20 +32,24 @@ export default async function DashboardPage({
 	const initialPeriod: Period =
 		resolvedParams?.period === "month" ? "month" : "week";
 
-	const startOfWeek = getStartOfWeek();
-	const startOfMonth = getStartOfMonth();
+	const timeZone = resolveTimeZone(
+		(await cookies()).get(TIME_ZONE_COOKIE)?.value,
+	);
+	const today = getToday(timeZone);
+	const startOfWeek = getStartOfWeek(today);
+	const startOfMonth = getStartOfMonth(today);
 	const earliestStart =
 		startOfWeek < startOfMonth ? startOfWeek : startOfMonth;
 
 	const [latest, rawActivities] = await Promise.all([
 		db.dailyActivity.findFirst({
-			where: { userId: user.id },
+			where: { userId: user.id, date: { lte: today } },
 			orderBy: { date: "desc" },
 		}),
 		db.dailyActivity.findMany({
 			where: {
 				userId: user.id,
-				date: { gte: earliestStart },
+				date: { gte: earliestStart, lte: today },
 			},
 			orderBy: { date: "asc" },
 		}),
@@ -60,6 +74,7 @@ export default async function DashboardPage({
 
 	return (
 		<div className="min-h-screen text-[var(--ink)] p-6 sm:p-10">
+			<TimeZoneCookie serverTimeZone={timeZone} />
 			<div className="mx-auto max-w-5xl space-y-12">
 				<header className="flex flex-col justify-between gap-4 border-b border-[var(--line)] pb-6 sm:flex-row sm:items-center">
 					<div>
@@ -161,11 +176,10 @@ export default async function DashboardPage({
 
 				<DashboardOverview
 					activities={activities}
+					today={today.toISOString()}
 					initialPeriod={initialPeriod}
 					lastSynced={
-						latest
-							? new Date(latest.syncedAt).toLocaleTimeString()
-							: null
+						latest ? formatTime(latest.syncedAt, timeZone) : null
 					}
 				/>
 			</div>
