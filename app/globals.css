@@ -139,7 +139,10 @@ button { cursor: pointer; }
   color: var(--muted);
   text-align: left;
   font-weight: 620;
+  transition: background 0.2s ease, color 0.2s ease;
 }
+
+.nav-link:hover { background: var(--line); color: var(--ink); }
 
 .nav-link[data-on="true"] {
   background: var(--ink);
